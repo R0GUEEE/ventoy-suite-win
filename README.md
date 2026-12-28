@@ -1,12 +1,14 @@
 # ventoy-suite-win
 
-Native Windows PowerShell toolkit for [Ventoy](https://www.ventoy.net/) — full host parity with `ventoy-suite` plus Windows-specific Vlnk, WinPE/WIM, autounattend and Secure Boot tooling. Runs on Windows PowerShell 5.1 and PowerShell 7+ with no WSL or Git Bash required.
+Native PowerShell toolkit for [Ventoy](https://www.ventoy.net/) with full host parity plus Windows-specific Vlnk, WinPE/WIM, autounattend and Secure Boot tooling. Runs on **Windows PowerShell 5.1**, **PowerShell 7+ on Windows**, and **PowerShell 7+ on Linux** with no WSL required.
 
 ## Quick start
 
+Windows:
 ```powershell
 # From cmd.exe or Explorer double-click:
 ventoy-suite.cmd help
+ventoy-gui.cmd
 
 # From PowerShell:
 .\ventoy-suite.ps1 -Version
@@ -14,7 +16,15 @@ ventoy-suite.cmd help
 .\ventoy-suite.ps1 list
 ```
 
-Ventoy Windows releases are downloaded from GitHub and verified against `sha256.txt` before extraction. State lives in `%USERPROFILE%\.config\ventoy-suite\config.json` and `%USERPROFILE%\.cache\ventoy-suite\`.
+Linux (requires PowerShell 7+, `pwsh`):
+```sh
+chmod +x ventoy-suite ventoy-gui
+./ventoy-suite --version
+./ventoy-suite -Root /mnt/ventoy status
+./ventoy-gui                 # console menu on Linux (WinForms form on Windows)
+```
+
+Ventoy releases are downloaded from GitHub and verified against `sha256.txt` before extraction. State lives in `~/.config/ventoy-suite/config.json` and `~/.cache/ventoy-suite/`.
 
 ## Global options
 
@@ -124,22 +134,41 @@ Six profiles (`bios-mbr`, `uefi-gpt`, `custom-menu`, `theme-noctis`, `persistenc
 
 Headless controller checks: `./tests/gui-tests.ps1` (20 checks; runs on any PowerShell host).
 
+## Linux support
+
+The same PowerShell codebase runs on Linux with `pwsh` 7+:
+
+| Area | Windows | Linux |
+| --- | --- | --- |
+| Release asset | `ventoy-<v>-windows.zip` | `ventoy-<v>-linux.tar.gz` |
+| Installer | `Ventoy2Disk.exe VTOYCLI /I|/U /Drive:E:|/PhyDrive:N` | `bash Ventoy2Disk.sh -i|-u [-g] [-s|-S] [-r MB] /dev/sdX` (root required) |
+| Disk list / guards | `Get-Disk`, `Get-Partition` | `/sys/block`, `/proc/mounts` |
+| Volume detection | `Get-PSDrive` | `/proc/mounts`, `/media`, `/mnt`, `/run/media` |
+| Vlnk | `VentoyVlnk.exe -i -o` | `VentoyVlnk.sh -c` from Linux release |
+| Plugson | `VentoyPlugson.exe` | `bash VentoyPlugson.sh` |
+| GUI | WinForms (`ventoy-gui.cmd`, `-STA`) | console menu (`./ventoy-gui`) |
+| DISM / WinPE ISO | DISM + Windows ADK | Windows-only (explicit error); `autounattend.xml` generation works on both |
+
+Linux launcher scripts: `./ventoy-suite` (CLI) and `./ventoy-gui` (console menu). CI runs the full test matrix on both `windows-latest` and `ubuntu-latest`; runner labels can be overridden with `VENTOY_WIN_CI_RUNNER`, `VENTOY_LINUX_CI_RUNNER`, or the `runner` dispatch input.
+
 ## Testing
 
 ```powershell
-./tests/run.ps1                  # 62 checks: CLI/controller/library functionality
-./tests/gui-tests.ps1            # 20 checks: GUI controller + form structure
+./tests/run.ps1                  # 68 checks: CLI/controller/library, both platforms
+./tests/gui-tests.ps1            # 22 checks: GUI controller + form structure
 ```
 
-62 + 20 checks covering config, JSON validation/merge, ISO 9660 probing, hashing/verification, dedupe, catalog, control/plugin/theme/persistence, boot pack install, release discovery + SHA-256 verification (local `file://` fixture), disk target guards, Vlnk, autounattend XML, Secure Boot policy, and QEMU mock/JUnit. No USB device or administrator privileges required.
+68 + 22 checks covering config, JSON validation/merge, ISO 9660 probing, hashing/verification, dedupe, catalog, control/plugin/theme/persistence, boot pack install, release discovery + SHA-256 verification (local `file://` fixture), disk target guards, Vlnk, autounattend XML, Secure Boot policy, and QEMU mock/JUnit. No USB device or administrator privileges required.
 
 ## Layout
 
 ```
-ventoy-suite.ps1    CLI dispatcher
+ventoy-suite.ps1    CLI dispatcher (Windows + Linux)
 ventoy-suite.cmd    cmd.exe / Explorer launcher
-ventoy-gui.ps1      WinForms GUI (Windows PowerShell 5.1 STA)
-ventoy-gui.cmd      GUI launcher (-STA)
+ventoy-suite        Linux launcher (pwsh)
+ventoy-gui.ps1      WinForms GUI on Windows / console menu on Linux
+ventoy-gui.cmd      Windows GUI launcher (-STA)
+ventoy-gui          Linux console-menu launcher
 lib/GuiController.ps1  headless GUI action/state controller
 lib/*.ps1           Common, Json, Volume, Release, Disk, Iso, Plugins, Pack, WinPe, Qemu, Report
 data/               ventoy.json, ventoy_grub.cfg, bundled NOCTIS boot pack

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Linux launcher for ventoy-gui.ps1 (terminal menu on Linux, WinForms on Windows)
+HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if ! command -v pwsh >/dev/null 2>&1; then
+    printf 'pwsh (PowerShell 7+) is required: https://learn.microsoft.com/en-us/powershell/scripting/install/installing-powershell-on-linux\n' >&2
+    exit 1
+fi
+exec pwsh -NoProfile -File "$HERE/ventoy-gui.ps1" "$@"

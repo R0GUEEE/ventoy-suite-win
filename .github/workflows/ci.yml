@@ -6,14 +6,18 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Runner label'
+        description: 'Override runner label for both OS jobs'
         required: false
-        default: windows-latest
+        default: ''
         type: string
 
 jobs:
   test:
-    runs-on: ${{ inputs.runner || vars.VENTOY_WIN_CI_RUNNER || 'windows-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ inputs.runner || (matrix.os == 'windows-latest' && vars.VENTOY_WIN_CI_RUNNER) || (matrix.os == 'ubuntu-latest' && vars.VENTOY_LINUX_CI_RUNNER) || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: PowerShell syntax
@@ -30,3 +34,9 @@ jobs:
       - name: GUI controller tests
         shell: pwsh
         run: ./tests/gui-tests.ps1
+      - name: Linux launcher smoke
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x ventoy-suite ventoy-gui
+          ./ventoy-suite -Version
+          printf 'q\n' | ./ventoy-gui

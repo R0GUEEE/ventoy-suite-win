@@ -30,9 +30,9 @@ if ($SelfTest) {
 
 $isWin = if (Get-Variable IsWindows -ErrorAction SilentlyContinue) { [bool]$IsWindows } else { $true }
 if (-not $isWin) {
-    Write-Host 'ventoy-gui.ps1 requires Windows with .NET WinForms.' -ForegroundColor Red
-    Write-Host 'Use ventoy-suite.ps1 on this platform, or tests/gui-tests.ps1 for headless checks.'
-    exit 1
+    # Linux/macOS: same GUI controller, terminal menu frontend.
+    Invoke-VswTuiMenu
+    exit 0
 }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing

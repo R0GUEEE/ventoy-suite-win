@@ -7,6 +7,7 @@ function Get-VswStatusObject {
     $bin = Join-Path (Get-VswHomePath 'bin') 'ventoy-suite.ps1'
     [ordered]@{
         suite_version = $script:VSW_VERSION
+        platform = (Get-VswPlatform)
         root = $root
         installed = (Test-Path -LiteralPath $bin)
         ventoy_json_valid = ((Test-VswJson $data) -eq 0)
@@ -33,6 +34,7 @@ function Show-VswStatus {
 function Show-VswDiag {
     $d = [ordered]@{
         suite_version = $script:VSW_VERSION
+        platform = (Get-VswPlatform)
         home = $script:VSW_HOME
         config = $script:VSW_CONF
         cache = Get-VswCache

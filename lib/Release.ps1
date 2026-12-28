@@ -1,4 +1,4 @@
-# Ventoy Windows release discovery, download and SHA-256 verification (PowerShell)
+# Ventoy release discovery, download and SHA-256 verification (PowerShell, Windows + Linux)
 
 function Resolve-VswVersion {
     if ($script:VSW_RELEASE -and $script:VSW_RELEASE -ne 'auto') {
@@ -7,6 +7,20 @@ function Resolve-VswVersion {
     $latest = Get-VswReleaseLatest
     if (-not $latest) { Stop-Vsw 'cannot resolve latest Ventoy release; pass -Release' }
     return $latest
+}
+
+function Get-VswAssetName {
+    param([string]$Version)
+    $v = $Version.TrimStart('v')
+    if (Test-VswWindows) { return ('ventoy-{0}-windows.zip' -f $v) }
+    return ('ventoy-{0}-linux.tar.gz' -f $v)
+}
+
+function Get-VswReleaseRequiredFiles {
+    if (Test-VswWindows) {
+        return @('Ventoy2Disk.exe','VentoyPlugson.exe','VentoyVlnk.exe','boot/boot.img','ventoy/version')
+    }
+    return @('Ventoy2Disk.sh','VentoyPlugson.sh','VentoyVlnk.sh','tool/VentoyWorker.sh','boot/boot.img','ventoy/version')
 }
 
 function Get-VswReleaseIndex {
@@ -54,7 +68,8 @@ function Get-VswReleaseUrl {
     param([string]$Version)
     $cfg = Get-VswConfig
     $v = $Version.TrimStart('v')
-    return ('{0}/ventoy/Ventoy/releases/download/v{1}/ventoy-{1}-windows.zip' -f $cfg.github_download.TrimEnd('/'), $v)
+    $asset = Get-VswAssetName $v
+    return ('{0}/ventoy/Ventoy/releases/download/v{1}/{2}' -f $cfg.github_download.TrimEnd('/'), $v, $asset)
 }
 
 function Get-VswReleaseShaUrl {
@@ -70,15 +85,16 @@ function Get-VswReleaseFetch {
     if (-not $v) { Stop-Vsw 'no Ventoy version specified' }
     $cache = Get-VswReleaseDir
     if (-not (Test-Path -LiteralPath $cache)) { New-Item -ItemType Directory -Path $cache -Force | Out-Null }
-    $zip = Join-Path $cache ('ventoy-{0}-windows.zip' -f $v)
-    $sha = Join-Path $cache ('ventoy-{0}-windows.zip.sha256' -f $v)
+    $name = Get-VswAssetName $v
+    $archive = Join-Path $cache $name
+    $sha = Join-Path $cache ($name + '.sha256')
     $dir = Join-Path $cache $v
-    $name = ('ventoy-{0}-windows.zip' -f $v)
+    $marker = if (Test-VswWindows) { 'Ventoy2Disk.exe' } else { 'Ventoy2Disk.sh' }
 
-    if (-not (Test-Path -LiteralPath $zip) -or $Force) {
+    if (-not (Test-Path -LiteralPath $archive) -or $Force) {
         $url = Get-VswReleaseUrl $v
         Write-VswInfo ('downloading {0}' -f $url)
-        Save-VswDownload $url $zip 600
+        Save-VswDownload $url $archive 600
     }
     if (-not (Test-Path -LiteralPath $sha) -or $Force) {
         Save-VswDownload (Get-VswReleaseShaUrl $v) $sha 30
@@ -89,15 +105,20 @@ function Get-VswReleaseFetch {
         if ($parts.Count -ge 2 -and $parts[1].Trim() -eq $name) { $want = $parts[0].ToLowerInvariant(); break }
     }
     if (-not $want) { Stop-Vsw ('no checksum entry for {0}' -f $name) }
-    $got = Get-VswSha256 $zip
+    $got = Get-VswSha256 $archive
     if ($got -ne $want) { Stop-Vsw ('checksum mismatch for {0}: got {1} want {2}' -f $v, $got, $want) }
     Write-VswOk ('verified Ventoy {0} ({1})' -f $v, $got)
 
-    if (-not (Test-Path -LiteralPath (Join-Path $dir 'Ventoy2Disk.exe')) -or $Force) {
+    if (-not (Test-Path -LiteralPath (Join-Path $dir $marker)) -or $Force) {
         $ext = Join-Path $cache ('extract-{0}' -f [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $ext -Force | Out-Null
         try {
-            Expand-Archive -LiteralPath $zip -DestinationPath $ext -Force
+            if ($name.EndsWith('.zip')) {
+                Expand-Archive -LiteralPath $archive -DestinationPath $ext -Force
+            } else {
+                & tar -xzf $archive -C $ext
+                if ($LASTEXITCODE -ne 0) { Stop-Vsw ('tar extraction failed for {0}' -f $archive) }
+            }
             $inner = $ext
             $nested = Get-ChildItem -LiteralPath $ext -Directory -Filter ('ventoy-{0}' -f $v) -ErrorAction SilentlyContinue
             if ($nested) { $inner = $nested[0].FullName }
@@ -107,9 +128,16 @@ function Get-VswReleaseFetch {
             Remove-Item -LiteralPath $ext -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
-    foreach ($f in @('Ventoy2Disk.exe','VentoyPlugson.exe','VentoyVlnk.exe','boot/boot.img','ventoy/version')) {
+    foreach ($f in (Get-VswReleaseRequiredFiles)) {
         if (-not (Test-Path -LiteralPath (Join-Path $dir $f))) {
             Stop-Vsw ('incomplete Ventoy release {0}: missing {1}' -f $v, $f)
+        }
+    }
+    if (Test-VswLinux) {
+        foreach ($s in @('Ventoy2Disk.sh','VentoyPlugson.sh','VentoyVlnk.sh')) {
+            $p = Join-Path $dir $s
+            if (-not (Test-Path -LiteralPath $p)) { continue }
+            & chmod +x $p 2>$null
         }
     }
     return $dir

@@ -26,13 +26,24 @@ function Get-VswGuiInstallPlan {
         [ValidateSet('/I','/U')][string]$Command = '/I'
     )
     if (-not $Device) { Stop-Vsw 'no device selected' }
-    $opts = @()
-    if ($Style -eq 'gpt') { $opts += '/GPT' }
-    if (-not $SecureBoot) { $opts += '/NOSB' }
-    if ($script:VSW_FORCE) { $opts += '/NOUSBCheck' }
-    if ($ReserveMb -gt 0) { $opts += ('/R:{0}' -f $ReserveMb) }
-    if ($FileSystem) { $opts += ('/FS:{0}' -f $FileSystem) }
-    $target = ConvertTo-VswDiskTarget $Device
+    if (Test-VswWindows) {
+        $opts = @()
+        if ($Style -eq 'gpt') { $opts += '/GPT' }
+        if (-not $SecureBoot) { $opts += '/NOSB' }
+        if ($script:VSW_FORCE) { $opts += '/NOUSBCheck' }
+        if ($ReserveMb -gt 0) { $opts += ('/R:{0}' -f $ReserveMb) }
+        if ($FileSystem) { $opts += ('/FS:{0}' -f $FileSystem) }
+        $target = ConvertTo-VswDiskTarget $Device
+        $preview = ('Ventoy2Disk.exe VTOYCLI {0} {1} {2}' -f $Command, $target, ($opts -join ' ')).Trim()
+    } else {
+        $opts = @()
+        $opts += if ($Command -eq '/I') { if ($script:VSW_FORCE) { '-I' } else { '-i' } } else { '-u' }
+        if ($Style -eq 'gpt') { $opts += '-g' }
+        $opts += if ($SecureBoot) { '-s' } else { '-S' }
+        if ($ReserveMb -gt 0) { $opts += @('-r', [string]$ReserveMb) }
+        $target = ConvertTo-VswDiskTarget $Device
+        $preview = ('Ventoy2Disk.sh {0} {1}' -f ($opts -join ' '), $target).Trim()
+    }
     return [ordered]@{
         command = $Command
         target = $target
@@ -40,7 +51,7 @@ function Get-VswGuiInstallPlan {
         secure_boot = $SecureBoot
         reserve_mb = $ReserveMb
         filesystem = $FileSystem
-        preview = (('Ventoy2Disk.exe VTOYCLI {0} {1} {2}' -f $Command, $target, ($opts -join ' '))).Trim()
+        preview = $preview
         options = $opts
     }
 }
@@ -130,5 +141,80 @@ function Invoke-VswGuiAction {
         return [ordered]@{ action = $Action; status = 'OK'; message = $detail }
     } catch {
         return [ordered]@{ action = $Action; status = 'ERROR'; message = $_.Exception.Message }
+    }
+}
+
+# Linux/headless console fallback for ventoy-gui.ps1
+function Invoke-VswTuiMenu {
+    param([string[]]$InputLines = @())
+    $idx = 0
+    $queue = [System.Collections.Generic.Queue[string]]::new()
+    foreach ($l in $InputLines) { $queue.Enqueue($l) }
+    $read = {
+        if ($queue.Count -gt 0) { return $queue.Dequeue() }
+        return [Console]::ReadLine()
+    }
+    $state = @{ device = ''; style = 'gpt'; secure_boot = $true; reserve_mb = 0; filesystem = 'EXFAT'; root = '' }
+    while ($true) {
+        Write-Host ''
+        Write-Host 'NOCTIS — Ventoy Suite (console mode)' -ForegroundColor Cyan
+        Write-Host ('platform: {0} | root: {1}' -f (Get-VswPlatform), $(if ($state.root) { $state.root } else { '(auto-detect)' }))
+        $actions = @(Get-VswGuiActions)
+        for ($i = 0; $i -lt $actions.Count; $i++) {
+            Write-Host ('  {0,2}) {1}' -f ($i + 1), $actions[$i].label)
+        }
+        Write-Host '  d) select disk   r) set root   q) quit'
+        $choice = (& $read)
+        if ($null -eq $choice) { break }
+        $choice = $choice.Trim()
+        if ($choice -eq 'q' -or $choice -eq 'quit') { break }
+        if ($choice -eq 'r') {
+            Write-Host 'Volume root path: '
+            $state.root = (& $read)
+            if ($state.root) { $script:VSW_ROOT = $state.root }
+            continue
+        }
+        if ($choice -eq 'd') {
+            $disks = @(Get-VswGuiDiskChoices)
+            for ($i = 0; $i -lt $disks.Count; $i++) {
+                Write-Host ('  {0}) {1} {2}' -f ($i + 1), $disks[$i].device, $disks[$i].label)
+            }
+            Write-Host 'Disk number or /dev/... : '
+            $sel = (& $read)
+            if ($sel -match '^\d+$' -and [int]$sel -le $disks.Count) { $state.device = $disks[[int]$sel - 1].device }
+            elseif ($sel) { $state.device = $sel }
+            continue
+        }
+        $n = 0
+        if (-not [int]::TryParse($choice, [ref]$n) -or $n -lt 1 -or $n -gt $actions.Count) { continue }
+        $action = $actions[$n - 1].id
+        $params = @{}
+        if ($action -in @('install','update')) {
+            if (-not $state.device) {
+                Write-Host 'Target device (e.g. /dev/sdb): '
+                $state.device = (& $read)
+            }
+            $params['device'] = $state.device
+            $params['style'] = $state.style
+            $params['secure_boot'] = $state.secure_boot
+            $params['reserve_mb'] = $state.reserve_mb
+            $params['filesystem'] = $state.filesystem
+            if ($action -eq 'install') {
+                Write-Host ('Preview: ' + (Get-VswGuiInstallPlan -Device $state.device -Style $state.style -SecureBoot $state.secure_boot -ReserveMb $state.reserve_mb -FileSystem $state.filesystem).preview)
+                Write-Host 'Proceed? [y/N]: '
+                if ((& $read) -notmatch '^(y|yes)$') { continue }
+            }
+        } elseif ($action -eq 'vlnk') {
+            Write-Host 'Source image path: '
+            $params['input'] = (& $read)
+            Write-Host 'Output .vlnk.<ext> path (blank = auto): '
+            $params['output'] = (& $read)
+        } elseif ($action -eq 'autounattend') {
+            Write-Host 'Output autounattend.xml path: '
+            $params['output'] = (& $read)
+            $params['bypass_win11'] = $true
+        }
+        $res = Invoke-VswGuiAction $action $params
+        Write-Host ('{0}: {1} — {2}' -f $res.action, $res.status, $res.message) -ForegroundColor $(if ($res.status -eq 'OK') { 'Green' } else { 'Red' })
     }
 }

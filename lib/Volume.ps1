@@ -3,11 +3,27 @@
 function Get-VswDetectRoots {
     $roots = [System.Collections.Generic.List[string]]::new()
     $driveRoots = @()
-    if (Get-Command Get-PSDrive -ErrorAction SilentlyContinue) {
-        $driveRoots += @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Root } | Where-Object { $_ })
-    }
-    if ($driveRoots.Count -eq 0 -and $IsWindows) {
-        $driveRoots += @(Get-ChildItem -Path 'C:\' -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    if (Test-VswWindows) {
+        if (Get-Command Get-PSDrive -ErrorAction SilentlyContinue) {
+            $driveRoots += @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { $_.Root } | Where-Object { $_ })
+        }
+        if ($driveRoots.Count -eq 0) {
+            $driveRoots += @(Get-ChildItem -Path 'C:\' -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+        }
+    } else {
+        if (Test-Path -LiteralPath '/proc/mounts') {
+            $driveRoots += @(Get-Content -LiteralPath '/proc/mounts' | ForEach-Object {
+                ($_ -split '\s')[1] -replace '\\040', ' '
+            })
+        }
+        foreach ($base in @('/media','/mnt','/run/media')) {
+            if (Test-Path -LiteralPath $base) {
+                $driveRoots += @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+                foreach ($sub in @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue)) {
+                    $driveRoots += @(Get-ChildItem -LiteralPath $sub.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+                }
+            }
+        }
     }
     foreach ($r in $driveRoots) {
         $cand = Join-Path $r 'ventoy/ventoy.json'

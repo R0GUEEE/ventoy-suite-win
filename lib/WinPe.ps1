@@ -28,8 +28,23 @@ function New-VswVlnk {
     }
     $v = Resolve-VswVersion $Version
     $dir = Get-VswReleaseFetch $v
-    $exe = Join-Path $dir 'VentoyVlnk.exe'
-    Invoke-VswExternal 'VentoyVlnk' $exe @('-i', $src, '-o', $Output)
+    if (Test-VswWindows) {
+        $exe = Join-Path $dir 'VentoyVlnk.exe'
+        Invoke-VswExternal 'VentoyVlnk' $exe @('-i', $src, '-o', $Output)
+    } else {
+        $exe = Join-Path $dir 'VentoyVlnk.sh'
+        $work = Join-Path ([System.IO.Path]::GetTempPath()) ('vsw-vlnk-{0}' -f [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $work -Force | Out-Null
+        try {
+            Push-Location $work
+            try { Invoke-VswExternal 'VentoyVlnk.sh' 'bash' @($exe, '-c', $src) } finally { Pop-Location }
+            $gen = Get-ChildItem -LiteralPath $work -File | Where-Object { Test-VswVlnkName $_.Name } | Select-Object -First 1
+            if (-not $gen) { Stop-Vsw ('VentoyVlnk.sh did not produce a .vlnk file in {0}' -f $work) }
+            if (-not $script:VSW_DRYRUN) { Move-Item -LiteralPath $gen.FullName -Destination $Output -Force }
+        } finally {
+            Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     if (-not $script:VSW_DRYRUN) {
         if (-not (Test-Path -LiteralPath $Output)) { Stop-Vsw ('vlnk not created: {0}' -f $Output) }
         Write-VswOk ('created {0}' -f $Output)
@@ -61,8 +76,9 @@ function Get-VswVlnkInfo {
 }
 
 function Get-VswDismPath {
+    if (-not (Test-VswWindows)) { return '' }
     $candidates = @(
-        'C:\Windows\System32\dism.exe',
+        'C:/Windows/System32/dism.exe',
         (Join-Path $env:WINDIR 'System32/dism.exe')
     )
     if ($env:VSW_DISM) { return $env:VSW_DISM }
@@ -74,6 +90,7 @@ function Get-VswDismPath {
 
 function Get-VswWimInfo {
     param([Parameter(Mandatory=$true)][string]$WimFile)
+    if (-not (Test-VswWindows)) { Stop-Vsw "DISM WIM tooling requires Windows" }
     if (-not (Test-Path -LiteralPath $WimFile)) { Stop-Vsw ('WIM not found: {0}' -f $WimFile) }
     $dism = Get-VswDismPath
     Invoke-VswExternal 'DISM Get-WimInfo' $dism @('/Get-WimInfo', ('/WimFile:{0}' -f $WimFile))
@@ -81,6 +98,7 @@ function Get-VswWimInfo {
 
 function Mount-VswWim {
     param([Parameter(Mandatory=$true)][string]$WimFile, [int]$Index = 1, [Parameter(Mandatory=$true)][string]$MountDir)
+    if (-not (Test-VswWindows)) { Stop-Vsw "DISM WIM tooling requires Windows" }
     if (-not (Test-Path -LiteralPath $MountDir)) { New-Item -ItemType Directory -Path $MountDir -Force | Out-Null }
     Invoke-VswExternal 'DISM Mount-Wim' (Get-VswDismPath) @(
         '/Mount-Wim', ('/WimFile:{0}' -f $WimFile), ('/Index:{0}' -f $Index), ('/MountDir:{0}' -f $MountDir)
@@ -89,6 +107,7 @@ function Mount-VswWim {
 
 function Dismount-VswWim {
     param([Parameter(Mandatory=$true)][string]$MountDir, [switch]$Discard)
+    if (-not (Test-VswWindows)) { Stop-Vsw "DISM WIM tooling requires Windows" }
     $args = @('/Unmount-Wim', ('/MountDir:{0}' -f $MountDir))
     $args += if ($Discard) { '/Discard' } else { '/Commit' }
     Invoke-VswExternal 'DISM Unmount-Wim' (Get-VswDismPath) $args
@@ -96,12 +115,14 @@ function Dismount-VswWim {
 
 function Add-VswWimDriver {
     param([Parameter(Mandatory=$true)][string]$MountDir, [Parameter(Mandatory=$true)][string]$DriverPath, [switch]$Recurse)
+    if (-not (Test-VswWindows)) { Stop-Vsw "DISM WIM tooling requires Windows" }
     $args = @('/Add-Driver', ('/Image:{0}' -f $MountDir), ('/Driver:{0}' -f $DriverPath))
     if ($Recurse) { $args += '/Recurse' }
     Invoke-VswExternal 'DISM Add-Driver' (Get-VswDismPath) $args
 }
 
 function New-VswWinPeIso {
+    if (-not (Test-VswWindows)) { Stop-Vsw "WinPE ISO creation requires Windows ADK" }
     param(
         [Parameter(Mandatory=$true)][string]$WorkDir,
         [Parameter(Mandatory=$true)][string]$OutputIso,
@@ -195,8 +216,19 @@ $bypassXml
 }
 
 function Get-VswSecureBootStatus {
-    if (Get-Command Confirm-SecureBootUEFI -ErrorAction SilentlyContinue) {
-        try { return [bool](Confirm-SecureBootUEFI) } catch { return $false }
+    if (Test-VswWindows) {
+        if (Get-Command Confirm-SecureBootUEFI -ErrorAction SilentlyContinue) {
+            try { return [bool](Confirm-SecureBootUEFI) } catch { return $false }
+        }
+        return $false
+    }
+    if (Test-VswLinux) {
+        if (-not (Test-Path -LiteralPath '/sys/firmware/efi')) { return $false }
+        if (Get-Command efivar -ErrorAction SilentlyContinue) {
+            efivar -n 8be4df61-93ca-11d2-aa0d-00e098032b8c-SecureBoot 2>$null | Select-String -Pattern '\x01' -Quiet
+            return [bool]$?
+        }
+        return $true
     }
     return $false
 }

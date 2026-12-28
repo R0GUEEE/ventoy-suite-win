@@ -3,6 +3,14 @@
 $script:VSW_VERSION = '1.0.0'
 $script:VSW_HOME = Split-Path -Parent $PSScriptRoot
 $script:VSW_USERPROFILE = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+$script:VSW_PLATFORM = if (Get-Variable IsWindows -ErrorAction SilentlyContinue -Scope Global) {
+    if ($IsWindows) { 'windows' } elseif ($IsLinux) { 'linux' } elseif ($IsMacOS) { 'macos' } else { 'other' }
+} else { 'windows' }
+
+function Get-VswPlatform { return $script:VSW_PLATFORM }
+function Test-VswWindows { return ($script:VSW_PLATFORM -eq 'windows') }
+function Test-VswLinux   { return ($script:VSW_PLATFORM -eq 'linux') }
+
 $script:VSW_CONF = Join-Path $script:VSW_USERPROFILE '.config/ventoy-suite/config.json'
 $script:VSW_CACHE = Join-Path $script:VSW_USERPROFILE '.cache/ventoy-suite'
 $script:VSW_ROOT = ''

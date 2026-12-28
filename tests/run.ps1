@@ -1,7 +1,7 @@
 # Functional tests for ventoy-suite-win (PowerShell 5.1+)
 $ErrorActionPreference = 'Stop'
 $vswHome = Split-Path -Parent $PSScriptRoot
-foreach ($lib in @('Common','Json','Volume','Release','Disk','Iso','Plugins','Pack','WinPe','Qemu','Report')) {
+foreach ($lib in @('Common','Json','Volume','Release','Disk','Iso','Plugins','Pack','WinPe','Qemu','Report','GuiController')) {
     . (Join-Path $vswHome ('lib\{0}.ps1' -f $lib))
 }
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('vsw-test-{0}' -f [guid]::NewGuid().ToString('N'))
@@ -141,41 +141,59 @@ try {
     Assert-Eq 'status iso count' 4 $status.iso_count
     Assert-Eq 'status valid json' 'True' $status.ventoy_json_valid
 
-    # --- Release fetch via file:// mirror ---
+    # --- Release fetch via file:// mirror (both Windows zip and Linux tar.gz) ---
     $fake = Join-Path $tmp 'fake-github'
-    $rel = Join-Path $fake 'ventoy/Ventoy\releases\download\v1.1.19'
+    $rel = Join-Path $fake 'ventoy/Ventoy/releases/download/v1.1.19'
     $src = Join-Path $tmp 'rel-src'
     New-Item -ItemType Directory -Path $rel -Force | Out-Null
-    foreach ($d in @('boot','ventoy')) { New-Item -ItemType Directory -Path (Join-Path $src $d) -Force | Out-Null }
-    foreach ($f in @('Ventoy2Disk.exe','VentoyPlugson.exe','VentoyVlnk.exe')) {
+    foreach ($d in @('boot','ventoy','tool')) { New-Item -ItemType Directory -Path (Join-Path $src $d) -Force | Out-Null }
+    foreach ($f in @('Ventoy2Disk.exe','VentoyPlugson.exe','VentoyVlnk.exe','Ventoy2Disk.sh','VentoyPlugson.sh','VentoyVlnk.sh','tool/VentoyWorker.sh')) {
         'fake' | Set-Content -LiteralPath (Join-Path $src $f)
     }
-    'boot' | Set-Content -LiteralPath (Join-Path $src 'boot\boot.img')
+    'boot' | Set-Content -LiteralPath (Join-Path $src 'boot/boot.img')
     '1.1.19' | Set-Content -LiteralPath (Join-Path $src 'ventoy/version')
     $zip = Join-Path $rel 'ventoy-1.1.19-windows.zip'
+    $targz = Join-Path $rel 'ventoy-1.1.19-linux.tar.gz'
     Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
-    $hash = Get-VswSha256 $zip
-    ('{0}  ventoy-1.1.19-windows.zip' -f $hash) | Set-Content -LiteralPath (Join-Path $rel 'sha256.txt') -Encoding ASCII
-    $api = Join-Path $fake 'api\repos\ventoy\Ventoy'
+    & tar -czf $targz -C $src .
+    if ($LASTEXITCODE -ne 0) { throw 'tar failed to build fixture' }
+    $shaLines = @()
+    foreach ($pair in @(@($zip,'ventoy-1.1.19-windows.zip'), @($targz,'ventoy-1.1.19-linux.tar.gz'))) {
+        $shaLines += ('{0}  {1}' -f (Get-VswSha256 $pair[0]), $pair[1])
+    }
+    $shaLines | Set-Content -LiteralPath (Join-Path $rel 'sha256.txt') -Encoding ASCII
+    $api = Join-Path $fake 'api/repos/ventoy/Ventoy'
     New-Item -ItemType Directory -Path $api -Force | Out-Null
-    (@([ordered]@{ tag_name = 'v1.1.19'; published_at = '2026-12-04'; assets = @([ordered]@{ name = 'ventoy-1.1.19-windows.zip' }) }) |
+    (@([ordered]@{ tag_name = 'v1.1.19'; published_at = '2026-12-04';
+        assets = @([ordered]@{ name = 'ventoy-1.1.19-windows.zip' }, [ordered]@{ name = 'ventoy-1.1.19-linux.tar.gz' }) }) |
         ConvertTo-Json -Depth 6) | Set-Content -LiteralPath (Join-Path $api 'releases') -Encoding UTF8
     $script:VSW_GITHUB_API = 'file://' + (Join-Path $fake 'api')
     $script:VSW_GITHUB_DOWNLOAD = 'file://' + $fake
+    $asset = Get-VswAssetName '1.1.19'
+    Assert-Eq 'platform release asset' $(if (Test-VswWindows) { 'ventoy-1.1.19-windows.zip' } else { 'ventoy-1.1.19-linux.tar.gz' }) $asset
     Assert-Eq 'release latest' '1.1.19' (Get-VswReleaseLatest)
     $rdir = Get-VswReleaseFetch '1.1.19'
-    Assert-True 'release extracted' (Test-Path -LiteralPath (Join-Path $rdir 'Ventoy2Disk.exe'))
+    $marker = if (Test-VswWindows) { 'Ventoy2Disk.exe' } else { 'Ventoy2Disk.sh' }
+    Assert-True 'release extracted' (Test-Path -LiteralPath (Join-Path $rdir $marker))
     Assert-Eq 'cached release' '1.1.19' (@(Get-VswCachedReleases)[0])
-    Set-Content -LiteralPath (Join-Path (Get-VswReleaseDir) 'ventoy-1.1.19-windows.zip') 'corrupt'
+    Set-Content -LiteralPath (Join-Path (Get-VswReleaseDir) $asset) 'corrupt'
     Assert-Throws 'release rejects corrupt archive' { Get-VswReleaseFetch '1.1.19' }
-    Copy-Item -LiteralPath $zip -Destination (Join-Path (Get-VswReleaseDir) 'ventoy-1.1.19-windows.zip') -Force
+    Copy-Item -LiteralPath $(if ($asset -like '*.zip') { $zip } else { $targz }) `
+        -Destination (Join-Path (Get-VswReleaseDir) $asset) -Force
 
-    # --- Disk target guards + dry run ---
-    Assert-Eq 'disk target drive' '/Drive:E:' (ConvertTo-VswDiskTarget 'e:')
-    Assert-Eq 'disk target phy' '/PhyDrive:2' (ConvertTo-VswDiskTarget '/PhyDrive:2')
-    Assert-Throws 'disk rejects bogus' { ConvertTo-VswDiskTarget 'not-a-disk' }
+    # --- Disk target guards + dry run (platform-aware) ---
+    if (Test-VswWindows) {
+        Assert-Eq 'disk target drive' '/Drive:E:' (ConvertTo-VswDiskTarget 'e:')
+        Assert-Eq 'disk target phy' '/PhyDrive:2' (ConvertTo-VswDiskTarget '/PhyDrive:2')
+        $devTarget = 'E:'; $badTarget = 'not-a-disk'
+    } else {
+        Assert-Eq 'disk target linux' '/dev/sdb' (ConvertTo-VswDiskTarget 'sdb')
+        Assert-Eq 'disk target nvme' '/dev/nvme0n1' (ConvertTo-VswDiskTarget '/dev/nvme0n1')
+        $devTarget = '/dev/sdb'; $badTarget = '../etc/passwd'
+    }
+    Assert-Throws 'disk rejects bogus' { ConvertTo-VswDiskTarget $badTarget }
     $script:VSW_DRYRUN = $true
-    Assert-Eq 'disk op dry-run' 0 (Invoke-VswDiskOp '/I' 'E:' '1.1.19' -Gpt)
+    Assert-Eq 'disk op dry-run' 0 (Invoke-VswDiskOp '/I' $devTarget '1.1.19' -Gpt)
     $script:VSW_DRYRUN = $false
 
     # --- Windows extras: Vlnk, autounattend, Secure Boot ---
@@ -205,6 +223,16 @@ try {
     "name=zz-fail-test`npartition_style=mbr`nexpect=IMPOSSIBLE`nmock_serial=Ventoy ok" | Set-Content -LiteralPath $bad
     Assert-True 'qemu negative profile fails' (-not (Invoke-VswQemuProfile 'zz-fail-test' (Join-Path $tmp 'qemu-bad') -Mock))
     Remove-Item -LiteralPath $bad -Force
+
+    # --- Platform and console TUI ---
+    Assert-Eq 'platform detected' $(if ($IsWindows) { 'windows' } else { 'linux' }) (Get-VswPlatform)
+    Assert-Eq 'status includes platform' (Get-VswPlatform) $status.platform
+    Assert-True 'disks listed' (@(Get-VswDisks) -is [System.Array])
+    if (Test-VswLinux) {
+        Assert-Throws 'DISM requires Windows' { Get-VswWimInfo '/tmp/nonexistent.wim' }
+        Invoke-VswTuiMenu -InputLines @('status','q') | Out-Null
+        Assert-True 'console TUI runs on Linux' $true
+    }
 
     # --- CLI dispatch smoke ---
     $cliQemu = & pwsh -NoProfile -File (Join-Path $vswHome 'ventoy-suite.ps1') qemu list

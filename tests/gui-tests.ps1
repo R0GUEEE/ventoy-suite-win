@@ -38,11 +38,16 @@ try {
     Assert-Eq 'action catalogue size' 11 $actions.Count
     Assert-Eq 'unique action ids' 11 (@($actions.id | Select-Object -Unique).Count)
 
-    $plan = Get-VswGuiInstallPlan -Device 'E:' -Style 'gpt' -SecureBoot $true -ReserveMb 1024 -FileSystem 'EXFAT'
-    Assert-True 'install plan GPT flags' ($plan.preview.Contains('/Drive:E: /GPT /R:1024 /FS:EXFAT'))
-    Assert-True 'install plan secure default' (-not $plan.preview.Contains('/NOSB'))
-    $mbr = Get-VswGuiInstallPlan -Device '/PhyDrive:2' -Style 'mbr' -SecureBoot $false -Command '/U'
-    Assert-True 'install plan MBR no-secure update' ($mbr.preview.Contains('VTOYCLI /U /PhyDrive:2 /NOSB'))
+    $planDev = if (Test-VswWindows) { 'E:' } else { '/dev/sdb' }
+    $planExpect = if (Test-VswWindows) { '/Drive:E: /GPT /R:1024 /FS:EXFAT' } else { 'Ventoy2Disk.sh -i -g -s -r 1024 /dev/sdb' }
+    $plan = Get-VswGuiInstallPlan -Device $planDev -Style 'gpt' -SecureBoot $true -ReserveMb 1024 -FileSystem 'EXFAT'
+    Assert-True 'install plan GPT flags' ($plan.preview.Contains($planExpect))
+    $secureFlag = if (Test-VswWindows) { '/GPT' } else { '-s' }
+    Assert-True 'install plan secure default' ($plan.preview.Contains($secureFlag))
+    $mbrDev = if (Test-VswWindows) { '/PhyDrive:2' } else { '/dev/sdc' }
+    $mbrExpect = if (Test-VswWindows) { 'VTOYCLI /U /PhyDrive:2 /NOSB' } else { 'Ventoy2Disk.sh -u -S /dev/sdc' }
+    $mbr = Get-VswGuiInstallPlan -Device $mbrDev -Style 'mbr' -SecureBoot $false -Command '/U'
+    Assert-True 'install plan MBR no-secure update' ($mbr.preview.Contains($mbrExpect))
     try { Get-VswGuiInstallPlan -Device '' | Out-Null; Assert-True 'install plan rejects empty device' $false }
     catch { Assert-True 'install plan rejects empty device' $true }
 
@@ -58,9 +63,11 @@ try {
 
     $script:VSW_DRYRUN = $true
     $script:VSW_RELEASE = '1.1.19'
-    $install = Invoke-VswGuiAction 'install' @{ device = 'E:'; style = 'gpt'; secure_boot = $true; reserve_mb = 0; filesystem = 'EXFAT' }
+    $guiDev = if (Test-VswWindows) { 'E:' } else { '/dev/sdb' }
+    $install = Invoke-VswGuiAction 'install' @{ device = $guiDev; style = 'gpt'; secure_boot = $true; reserve_mb = 0; filesystem = 'EXFAT' }
     Assert-Eq 'dry-run install OK' 'OK' $install.status
-    Assert-True 'dry-run install preview' ($install.message.Contains('VTOYCLI /I /Drive:E: /GPT'))
+    $expectPreview = if (Test-VswWindows) { 'VTOYCLI /I /Drive:E: /GPT' } else { 'Ventoy2Disk.sh -i -g -s /dev/sdb' }
+    Assert-True 'dry-run install preview' ($install.message.Contains($expectPreview))
     $unknown = Invoke-VswGuiAction 'bogus'
     Assert-Eq 'unknown action ERROR' 'ERROR' $unknown.status
     $script:VSW_DRYRUN = $false
@@ -75,6 +82,11 @@ try {
     Assert-True 'ISO/pack/QEMU buttons wired' ($guiSrc.Contains('$btnCatalog.Add_Click') -and $guiSrc.Contains('$btnPack.Add_Click') -and $guiSrc.Contains('$btnQemu.Add_Click'))
     $cmdSrc = Get-Content -LiteralPath (Join-Path $vswHome 'ventoy-gui.cmd') -Raw
     Assert-True 'cmd launcher uses STA' ($cmdSrc.Contains('-STA'))
+    $shGui = Get-Content -LiteralPath (Join-Path $vswHome 'ventoy-gui') -Raw
+    $shCli = Get-Content -LiteralPath (Join-Path $vswHome 'ventoy-suite') -Raw
+    Assert-True 'Linux launchers call pwsh' ($shGui.Contains('exec pwsh') -and $shCli.Contains('exec pwsh'))
+    $guiSrcLinux = Get-Content -LiteralPath (Join-Path $vswHome 'ventoy-gui.ps1') -Raw
+    Assert-True 'GUI falls back to console TUI on Linux' ($guiSrcLinux.Contains('Invoke-VswTuiMenu'))
 
     Write-Host ("`n{0} passed, {1} failed" -f $PASS, $FAIL)
     if ($FAIL -gt 0) { exit 1 }

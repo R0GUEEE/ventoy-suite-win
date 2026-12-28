@@ -243,7 +243,7 @@ switch ($cmd) {
         if ($script:VSW_DRYRUN) { $gargs += '-DryRun' }
         $isWin = if (Get-Variable IsWindows -ErrorAction SilentlyContinue) { [bool]$IsWindows } else { $true }
         if ($isWin) { & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass @gargs }
-        else { Stop-Vsw 'GUI requires Windows; use ventoy-suite.ps1 CLI' }
+        else { & pwsh -NoProfile @gargs }
     }
     default { Show-VswUsage; Stop-Vsw ('unknown command: {0}' -f $cmd) }
 }
