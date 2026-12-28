@@ -1,0 +1,27 @@
+# cloud-init user-data for Ventoy injection / auto_install on cloud images
+# No passwords: set an SSH public key before use.
+#cloud-config
+hostname: ventoy-host
+manage_etc_hosts: true
+timezone: UTC
+package_update: false
+package_upgrade: false
+packages:
+  - openssh-server
+  - ca-certificates
+  - curl
+users:
+  - name: ventoy
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - "ssh-ed25519 AAAA... replace-with-your-key"
+ssh_pwauth: false
+disable_root: true
+growpart:
+  mode: auto
+  devices: ["/"]
+  ignore_growroot_disabled: false
+runcmd:
+  - [sh, -c, "echo 'Ventoy cloud-init complete' > /var/log/ventoy-cloud-init.log"]

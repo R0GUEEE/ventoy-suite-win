@@ -1,0 +1,20 @@
+{
+  "control": [
+    { "VTOY_DEFAULT_MENU_MODE": "0" },
+    { "VTOY_FILT_DOT_UNDERSCORE_FILE": "1" },
+    { "VTOY_MENU_LANGUAGE": "en_US" },
+    { "VTOY_MENU_TIMEOUT": "10" },
+    { "VTOY_SORT_CASE_SENSITIVE": "0" },
+    { "VTOY_MAX_SEARCH_LEVEL": "max" },
+    { "VTOY_SECONDARY_BOOT_MENU": "1" },
+    { "VTOY_WIN11_BYPASS_CHECK": "1" }
+  ],
+  "theme": {
+    "file": "/ventoy/theme/noctis/theme.txt",
+    "gfxmode": "max",
+    "display_mode": "GUI"
+  },
+  "menu_tip": {
+    "tips": []
+  }
+}

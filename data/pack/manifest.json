@@ -1,0 +1,24 @@
+{
+  "name": "noctis-ventoy-boot-pack",
+  "version": "1.0.0",
+  "target": "ventoy",
+  "description": "Ventoy-side theme, F6 GRUB menu, auto-install templates and icon set",
+  "entry": {
+    "ventoy_json": "/ventoy/ventoy.json",
+    "grub_menu": "/ventoy/ventoy_grub.cfg",
+    "theme": "/ventoy/theme/noctis/theme.txt"
+  },
+  "theme": "noctis",
+  "templates": [
+    "script/ubuntu-preseed.cfg",
+    "script/kickstart.cfg",
+    "script/windows-unattended.xml",
+    "script/cloud-init-user-data.yaml",
+    "script/cloud-init-meta-data.yaml"
+  ],
+  "classes": [
+    "ubuntu", "mint", "kali", "debian", "arch", "fedora", "rhel",
+    "suse", "alpine", "windows", "vmware", "proxmox", "truenas",
+    "rescue", "clonezilla", "tails", "linux", "utility", "power", "back"
+  ]
+}

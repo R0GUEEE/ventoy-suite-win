@@ -1,0 +1,34 @@
+{
+  "menu_alias": [
+    { "image": "/ISO/ubuntu-24.04.1-desktop-amd64.iso", "alias": "Ubuntu 24.04 Desktop" },
+    { "image": "/ISO/archlinux-2026.12.01-x86_64.iso", "alias": "Arch Linux" }
+  ],
+  "menu_class": [
+    { "key": "ubuntu", "class": "ubuntu" },
+    { "key": "archlinux", "class": "arch" },
+    { "key": "win11", "class": "windows" },
+    { "parent": "/ISO/Rescue", "class": "rescue" }
+  ],
+  "menu_tip": {
+    "tips": [
+      { "image": "/ISO/ubuntu-24.04.1-desktop-amd64.iso", "tip": "Ubuntu 24.04 Live Desktop | x86_64" }
+    ]
+  },
+  "persistence": [
+    {
+      "image": "/ISO/ubuntu-24.04.1-desktop-amd64.iso",
+      "backend": "/ventoy/persistence/ubuntu-24.04.dat"
+    }
+  ],
+  "auto_install": [
+    {
+      "image": "/ISO/ubuntu-24.04.1-live-server-amd64.iso",
+      "template": "/ventoy/script/ubuntu-preseed.cfg"
+    }
+  ],
+  "exclusion": [
+    "*.sha256",
+    "*.md5",
+    "*.txt"
+  ]
+}

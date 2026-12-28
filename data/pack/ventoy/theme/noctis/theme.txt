@@ -1,0 +1,51 @@
+# GRUB 2 theme for Ventoy — NOCTIS
+# Install at /ventoy/theme/noctis/theme.txt
+# Register with "theme": {"file": "/ventoy/theme/noctis/theme.txt", "gfxmode": "max"}
+
+title: "NOCTIS VENTOY"
+desktop-color: "#0b0d12"
+desktop-image: "background.png"
+
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
++ label {
+  left = "6%"
+  top = "4%"
+  width = "88%"
+  align = "left"
+  text = "NOCTIS  /  VENTOY BOOT SELECTION"
+  color = "#7ee0d2"
+}
+
++ label {
+  left = "6%"
+  top = "90%"
+  width = "88%"
+  align = "left"
+  text = "F1 Help  |  F2 Browse  |  F6 Custom Menu  |  F5 Tools  |  e Edit"
+  color = "#7e8a9c"
+}
+
++ boot_menu {
+  left = "6%"
+  top = "14%"
+  width = "88%"
+  height = "72%"
+  item_color = "#c8d0dc"
+  selected_item_color = "#ffffff"
+  item_height = 30
+  item_padding = 8
+  item_spacing = 4
+  icon_width = 32
+  icon_height = 32
+  item_icon_space = 12
+  selected_item_pixmap_style = "select_*.png"
+  scrollbar = true
+  scrollbar_width = 8
+  scrollbar_color = "#2b3444"
+  scrollbar_thumb_color = "#7ee0d2"
+}
