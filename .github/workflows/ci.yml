@@ -27,3 +27,6 @@ jobs:
       - name: Functional tests
         shell: pwsh
         run: ./tests/run.ps1
+      - name: GUI controller tests
+        shell: pwsh
+        run: ./tests/gui-tests.ps1

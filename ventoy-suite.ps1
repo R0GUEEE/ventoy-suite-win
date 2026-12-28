@@ -64,6 +64,7 @@ Commands:
   winpe iso|autounattend             WinPE ISO and autounattend.xml generator
   secureboot status|policy           Secure Boot status and Ventoy policy
   qemu list|all                      QEMU boot-test harness (mock by default)
+  gui [-Root DIR] [-DryRun]          Launch WinForms GUI (Windows only)
   inventory [-Format csv|json|md]
   help [COMMAND]
 '@ | Write-Host
@@ -232,6 +233,17 @@ switch ($cmd) {
         $fmt = 'csv'
         for ($i = 0; $i -lt $argsRest.Count; $i++) { if ($argsRest[$i] -eq '-Format') { $fmt = $argsRest[$i + 1] } }
         Show-VswInventory $fmt
+    }
+    'gui' {
+        $gui = Join-Path $PSScriptRoot 'ventoy-gui.ps1'
+        $gargs = @('-File', $gui)
+        if ($script:VSW_ROOT) { $gargs += @('-Root', $script:VSW_ROOT) }
+        if ($Release -ne 'auto') { $gargs += @('-Release', $Release) }
+        if ($script:VSW_CACHE) { $gargs += @('-Cache', $script:VSW_CACHE) }
+        if ($script:VSW_DRYRUN) { $gargs += '-DryRun' }
+        $isWin = if (Get-Variable IsWindows -ErrorAction SilentlyContinue) { [bool]$IsWindows } else { $true }
+        if ($isWin) { & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass @gargs }
+        else { Stop-Vsw 'GUI requires Windows; use ventoy-suite.ps1 CLI' }
     }
     default { Show-VswUsage; Stop-Vsw ('unknown command: {0}' -f $cmd) }
 }

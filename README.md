@@ -113,21 +113,36 @@ Wraps `VentoyVlnk.exe -i <image> -o <name>.vlnk.<ext>` and validates the require
 
 Six profiles (`bios-mbr`, `uefi-gpt`, `custom-menu`, `theme-noctis`, `persistence`, `iso-library`) build synthetic Ventoy-like images, probe MBR/GPT and the `XXXXXXXXXXXXXXXXVT` marker, assert `expect`/`reject` strings, and write `result.json` + `junit.xml`. Pass `-QemuBin` to run a real `qemu-system-x86_64.exe` binary.
 
+## WinForms GUI wrapper
+
+```powershell
+.\ventoy-gui.cmd                 # or: powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File ventoy-gui.ps1
+.\ventoy-suite.ps1 -Root E: gui  # launch from the CLI
+```
+
+`ventoy-gui.ps1` is a dependency-free WinForms form (PowerShell 5.1 STA, dark NOCTIS theme) covering the common operations: Ventoy volume/root selection with browse, physical disk selection with MBR/GPT + Secure Boot + Reserve MiB + FS options and a live `Ventoy2Disk.exe VTOYCLI` command preview, install/update with explicit data-loss confirmation, ISO library scan/hash/verify/dedupe/catalog, boot pack install, Vlnk creation, autounattend.xml generation, QEMU mock tests, VentoyPlugson, and Secure Boot policy. All actions go through `lib/GuiController.ps1` and the same libraries as the CLI.
+
+Headless controller checks: `./tests/gui-tests.ps1` (20 checks; runs on any PowerShell host).
+
 ## Testing
 
 ```powershell
-./tests/run.ps1
+./tests/run.ps1                  # 62 checks: CLI/controller/library functionality
+./tests/gui-tests.ps1            # 20 checks: GUI controller + form structure
 ```
 
-62 checks covering config, JSON validation/merge, ISO 9660 probing, hashing/verification, dedupe, catalog, control/plugin/theme/persistence, boot pack install, release discovery + SHA-256 verification (local `file://` fixture), disk target guards, Vlnk, autounattend XML, Secure Boot policy, and QEMU mock/JUnit. No USB device or administrator privileges required.
+62 + 20 checks covering config, JSON validation/merge, ISO 9660 probing, hashing/verification, dedupe, catalog, control/plugin/theme/persistence, boot pack install, release discovery + SHA-256 verification (local `file://` fixture), disk target guards, Vlnk, autounattend XML, Secure Boot policy, and QEMU mock/JUnit. No USB device or administrator privileges required.
 
 ## Layout
 
 ```
 ventoy-suite.ps1    CLI dispatcher
 ventoy-suite.cmd    cmd.exe / Explorer launcher
+ventoy-gui.ps1      WinForms GUI (Windows PowerShell 5.1 STA)
+ventoy-gui.cmd      GUI launcher (-STA)
+lib/GuiController.ps1  headless GUI action/state controller
 lib/*.ps1           Common, Json, Volume, Release, Disk, Iso, Plugins, Pack, WinPe, Qemu, Report
 data/               ventoy.json, ventoy_grub.cfg, bundled NOCTIS boot pack
 profiles/           QEMU test profiles
-tests/run.ps1       functional test suite
+tests/              run.ps1 (CLI/library) + gui-tests.ps1 (GUI)
 ```
