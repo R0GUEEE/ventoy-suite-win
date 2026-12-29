@@ -235,9 +235,9 @@ try {
     }
 
     # --- CLI dispatch smoke ---
-    $cliQemu = & pwsh -NoProfile -File (Join-Path $vswHome 'ventoy-suite.ps1') qemu list
+    $cliQemu = & (Join-Path $vswHome 'ventoy-suite.ps1') qemu list
     Assert-Eq 'cli qemu list' 6 @($cliQemu).Count
-    $cliCfg = & pwsh -NoProfile -File (Join-Path $vswHome 'ventoy-suite.ps1') -Config $script:VSW_CONF config get release
+    $cliCfg = & (Join-Path $vswHome 'ventoy-suite.ps1') -Config $script:VSW_CONF config get release
     Assert-Eq 'cli config get' '1.1.19' $cliCfg
 
     Write-Host ("`n{0} passed, {1} failed" -f $PASS, $FAIL)

@@ -72,7 +72,7 @@ try {
     Assert-Eq 'unknown action ERROR' 'ERROR' $unknown.status
     $script:VSW_DRYRUN = $false
 
-    $self = & pwsh -NoProfile -File (Join-Path $vswHome 'ventoy-gui.ps1') -SelfTest
+    $self = & (Join-Path $vswHome 'ventoy-gui.ps1') -SelfTest
     Assert-True 'GUI SelfTest runs' (($self -join "`n").Contains('actions: 11'))
 
     $guiSrc = Get-Content -LiteralPath (Join-Path $vswHome 'ventoy-gui.ps1') -Raw
