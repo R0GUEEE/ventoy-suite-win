@@ -23,8 +23,8 @@ if ($Cache) { $script:VSW_CACHE = $Cache }
 if ($DryRun) { $script:VSW_DRYRUN = $true }
 
 if ($SelfTest) {
-    Write-Host ('ventoy-suite-win {0}' -f $script:VSW_VERSION)
-    Write-Host ('actions: {0}' -f @(Get-VswGuiActions).Count)
+    Write-Output ('ventoy-suite-win {0}' -f $script:VSW_VERSION)
+    Write-Output ('actions: {0}' -f @(Get-VswGuiActions).Count)
     exit 0
 }
 

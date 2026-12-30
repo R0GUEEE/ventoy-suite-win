@@ -81,7 +81,7 @@ switch ($cmd) {
         $sub = if ($argsRest.Count -gt 0) { $argsRest[0] } else { 'list' }
         $cfg = Get-VswConfig
         if ($sub -eq 'list') { $cfg.GetEnumerator() | Format-Table Key, Value -AutoSize | Out-String | Write-Host }
-        elseif ($sub -eq 'get') { Write-Host $cfg[$argsRest[1]] }
+        elseif ($sub -eq 'get') { Write-Output $cfg[$argsRest[1]] }
         elseif ($sub -eq 'set') { Set-VswConfigValue $argsRest[1] $argsRest[2] }
         else { Stop-Vsw ('unknown config subcommand: {0}' -f $sub) }
     }
@@ -224,7 +224,7 @@ switch ($cmd) {
     }
     'qemu' {
         $sub = if ($argsRest.Count -gt 0) { $argsRest[0] } else { 'all' }
-        if ($sub -eq 'list') { Get-VswProfiles | Write-Host }
+        if ($sub -eq 'list') { Get-VswProfiles | Write-Output }
         elseif ($sub -eq 'all') {
             if (-not (Invoke-VswQemuAll -OutDir $OutDir -Mock:$Mock -QemuBin $QemuBin)) { exit 1 }
         } else { Stop-Vsw 'usage: qemu list|all' }
